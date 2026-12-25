@@ -15,9 +15,11 @@
   - تسجيل وتشغيل وحذف ومشاركة الملاحظات الصوتية.
 - **نسخ احتياطي:** تصدير كل البيانات بصيغة `JSON`.
 
-## تحميل ملف APK
-يمكنك تحميل آخر نسخة جاهزة للتثبيت على أندرويد من صفحة **Releases**:
-- الإصدار الحالي: `v1.0.0` (`Masroofi-v1.0.0.apk`)
+## تحميل ملف APK مباشرة
+اضغط على الرابط التالي لتحميل وتثبيت التطبيق مباشرة على أندرويد:
+- **[تحميل Masroofi-v1.0.0.apk (57.8 MB)](https://github.com/engyaqoup-collab/masroofi/raw/apk/Masroofi-v1.0.0.apk)**
+- صفحة الإصدار: [Releases v1.0.0](https://github.com/engyaqoup-collab/masroofi/releases/tag/v1.0.0)
+- `SHA-256`: `b59d7d5e56c0aafa3df4567b8b46d493ef6a9c3d9b5354b528279c6a118b0833`
 
 ## التشغيل والتطوير محلياً
 ```bash
