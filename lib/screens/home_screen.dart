@@ -20,6 +20,127 @@ class HomeScreen extends StatelessWidget {
     required this.onOpenAlarmSettings,
   });
 
+  void _showSafeDailyBreakdown(BuildContext context, MasroofiController ctrl) {
+    final c = context.mc;
+    final now = DateTime.now();
+    final totalMonthDays = AppDateUtils.daysInMonth(now);
+    final safeMonthly = ctrl.safeDailySpend;
+    final spentToday = ctrl.todayExpenses;
+    final ratio =
+        safeMonthly <= 0 ? 0.0 : (spentToday / safeMonthly).clamp(0.0, 1.0);
+    final over = safeMonthly > 0 && spentToday > safeMonthly;
+
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 44,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.border,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'تفاصيل المصروف اليومي الشهري الآمن',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: c.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            LuxuryCard(
+              goldBorder: true,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  _BreakdownRow(
+                    label: 'الميزانية الشهرية القابلة للصرف',
+                    value: ctrl.formatMoney(ctrl.monthlySpendableBudget),
+                    valueColor: c.textPrimary,
+                  ),
+                  const SizedBox(height: 8),
+                  _BreakdownRow(
+                    label: 'مقسومة على أيام الشهر الكاملة',
+                    value: '$totalMonthDays يوم',
+                    valueColor: c.textMuted,
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Divider(color: c.border),
+                  ),
+                  _BreakdownRow(
+                    label: 'المعدل اليومي الشهري الآمن',
+                    value: '${ctrl.formatMoney(safeMonthly)} / يوم',
+                    valueColor: c.gold,
+                    bold: true,
+                  ),
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      value: ratio,
+                      minHeight: 8,
+                      backgroundColor: c.surfaceSubtle,
+                      valueColor: AlwaysStoppedAnimation(
+                        over ? c.expense : c.income,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'صرف اليوم: ${ctrl.formatMoney(spentToday)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: over ? c.expense : c.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        over
+                            ? 'تجاوزت حد اليوم بـ ${ctrl.formatMoney(spentToday - safeMonthly)}'
+                            : 'متبقي لليوم: ${ctrl.formatMoney(safeMonthly - spentToday)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: over ? c.expense : c.income,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            LuxuryCard(
+              padding: const EdgeInsets.all(14),
+              child: _BreakdownRow(
+                label:
+                    'المتاح يومياً حتى الراتب القادم (${ctrl.daysUntilPayday} يوم)',
+                value: ctrl.formatMoney(ctrl.safeDailySpendUntilPayday),
+                valueColor: c.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.mc;
@@ -29,7 +150,7 @@ class HomeScreen extends StatelessWidget {
     final shiftProgress = shift.progressAt(now);
     final goal = ctrl.primaryGoal;
     final recent = ctrl.transactions.take(5).toList();
-    final nextAlarm = ctrl.nextAlarmAt;
+    final nextAlarm = ctrl.nextAlarm;
 
     return Scaffold(
       backgroundColor: c.background,
@@ -38,7 +159,7 @@ class HomeScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 118),
           children: [
-            // --- Top Header (matches masrofi_obsidian_gold_1 RTL layout) ---
+            // --- Top Header ---
             Row(
               children: [
                 GestureDetector(
@@ -84,7 +205,7 @@ class HomeScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'مرحباً، ${ctrl.settings.userName}',
+                        'مرحباً، ${ctrl.displayUserName}',
                         style: TextStyle(
                           fontSize: 12.5,
                           color: c.textMuted,
@@ -110,9 +231,9 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 _HeaderIconButton(
-                  icon: Icons.notifications_none_rounded,
-                  tooltip: 'تنبيه الدوام',
-                  badgeDot: ctrl.settings.alarmConfig.enabled,
+                  icon: Icons.alarm_rounded,
+                  tooltip: 'المنبه',
+                  badgeDot: nextAlarm != null,
                   onTap: onOpenAlarmSettings,
                 ),
                 const SizedBox(width: 4),
@@ -128,7 +249,7 @@ class HomeScreen extends StatelessWidget {
 
             const SizedBox(height: 18),
 
-            // --- Hero Balance Card with glowing gold Bezier curve ---
+            // --- Hero Balance Card ---
             LuxuryCard(
               goldBorder: true,
               heroGlow: true,
@@ -173,26 +294,41 @@ class HomeScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  // Safe daily spend pill
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.goldSoft,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: c.borderGold.withValues(alpha: 0.45),
+                  const SizedBox(height: 8),
+                  // Tappable TRUE monthly safe daily spend pill
+                  InkWell(
+                    onTap: () => _showSafeDailyBreakdown(context, ctrl),
+                    borderRadius: BorderRadius.circular(20),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 6,
                       ),
-                    ),
-                    child: Text(
-                      'المصروف اليومي الآمن: ${ctrl.formatMoney(ctrl.safeDailySpend)}',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: c.isDark ? c.goldBright : c.goldDark,
+                      decoration: BoxDecoration(
+                        color: c.goldSoft,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: c.borderGold.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'اليومي الشهري الآمن: ${ctrl.formatMoney(ctrl.safeDailySpend)}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: c.isDark ? c.goldBright : c.goldDark,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.info_outline_rounded,
+                            size: 14,
+                            color: c.isDark ? c.goldBright : c.goldDark,
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -236,7 +372,7 @@ class HomeScreen extends StatelessWidget {
 
             const SizedBox(height: 14),
 
-            // --- Two Side-by-Side Luxury Cards: Work Schedule & Savings Goal ---
+            // --- Middle Two Cards ---
             Row(
               children: [
                 Expanded(
@@ -299,24 +435,18 @@ class HomeScreen extends StatelessWidget {
                             shift.statusTextAt(now),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: c.textMuted,
-                            ),
+                            style: TextStyle(fontSize: 11, color: c.textMuted),
                           ),
                           if (nextAlarm != null) ...[
                             const SizedBox(height: 4),
                             Row(
                               children: [
-                                Icon(
-                                  Icons.alarm_rounded,
-                                  size: 12,
-                                  color: c.gold,
-                                ),
+                                Icon(Icons.alarm_rounded,
+                                    size: 12, color: c.gold),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    'المنبه: ${AppDateUtils.relativeDayLabel(nextAlarm)} ${AppDateUtils.formatMinutesOfDay(nextAlarm.hour * 60 + nextAlarm.minute)}',
+                                    'المنبه: ${AppDateUtils.formatTime12h(nextAlarm.alarm.hour, nextAlarm.alarm.minute)}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -384,10 +514,8 @@ class HomeScreen extends StatelessWidget {
                               '${ctrl.formatMoneyNumber(goal.savedIqd)} / ${ctrl.formatMoneyNumber(goal.targetIqd)} ${ctrl.currency.symbol}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                color: c.textMuted,
-                              ),
+                              style:
+                                  TextStyle(fontSize: 10.5, color: c.textMuted),
                             ),
                         ],
                       ),
@@ -399,7 +527,7 @@ class HomeScreen extends StatelessWidget {
 
             const SizedBox(height: 14),
 
-            // --- Recent Transactions Card ---
+            // --- Recent Transactions ---
             LuxuryCard(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Column(
@@ -441,7 +569,6 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
 
-            // --- Voice Notes Quick Strip ---
             if (ctrl.voiceNotes.isNotEmpty) ...[
               const SizedBox(height: 14),
               LuxuryCard(
@@ -489,6 +616,47 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _BreakdownRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color valueColor;
+  final bool bold;
+
+  const _BreakdownRow({
+    required this.label,
+    required this.value,
+    required this.valueColor,
+    this.bold = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: bold ? 13.5 : 12.5,
+              fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+              color: context.mc.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: bold ? 15 : 13,
+            fontWeight: FontWeight.w700,
+            color: valueColor,
+          ),
+        ),
+      ],
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:masroofi/controllers/masroofi_controller.dart';
 import 'package:masroofi/core/utils/app_date_utils.dart';
 import 'package:masroofi/core/utils/currency_formatter.dart';
@@ -14,10 +15,7 @@ void main() {
 
   group('CurrencyFormatter', () {
     test('formats IQD with comma separators and symbol', () {
-      expect(
-        CurrencyFormatter.format(750000, AppCurrency.iqd),
-        '750,000 د.ع',
-      );
+      expect(CurrencyFormatter.format(750000, AppCurrency.iqd), '750,000 د.ع');
       expect(
         CurrencyFormatter.format(-120000, AppCurrency.iqd, showSign: true),
         '-120,000 د.ع',
@@ -50,145 +48,151 @@ void main() {
     });
   });
 
-  group('WorkSchedule & AlarmService', () {
-    test('resolves Iraqi working week and honors overrides', () {
-      final friday = DateTime(2026, 12, 25); // Friday
-      final sunday = DateTime(2026, 12, 27); // Sunday
-      final cfg = WorkScheduleConfig(
+  group('SimpleAlarm & Schedule', () {
+    test('one-shot alarm rolls to next day when time has passed', () {
+      const alarm = SimpleAlarm(
+        id: 'a1',
+        hour: 7,
+        minute: 0,
+        label: 'صباح',
+        enabled: true,
+      );
+      final next = alarm.nextFireTime(from: DateTime(2026, 12, 29, 8, 30));
+      expect(next, DateTime(2026, 12, 30, 7, 0));
+    });
+
+    test('repeating alarm skips leave/off days when skipDaysOff is enabled', () {
+      const alarm = SimpleAlarm(
+        id: 'a2',
+        hour: 7,
+        minute: 0,
+        repeatWeekdays: {1, 2, 3, 4, 5, 6, 7},
+        skipDaysOff: true,
+      );
+      final fri = DateTime(2026, 12, 25);
+      final schedule = WorkScheduleConfig(
         workingWeekdays: const {7, 1, 2, 3, 4},
-        defaultStartMinutes: 480,
-        defaultEndMinutes: 960,
         overrides: {
-          AppDateUtils.dateKey(friday): ShiftOverride(
-            dateKey: AppDateUtils.dateKey(friday),
-            type: ShiftType.duty,
-            startMinutes: 1200, // 20:00
-            endMinutes: 480, // 08:00 next day
-            note: 'خفارة ليلية',
-          ),
-          AppDateUtils.dateKey(sunday): ShiftOverride(
-            dateKey: AppDateUtils.dateKey(sunday),
+          AppDateUtils.dateKey(DateTime(2026, 12, 27)): ShiftOverride(
+            dateKey: AppDateUtils.dateKey(DateTime(2026, 12, 27)),
             type: ShiftType.leave,
             startMinutes: 480,
             endMinutes: 960,
           ),
         },
       );
-
-      final friShift = cfg.resolveDay(friday);
-      expect(friShift.isWorking, isTrue);
-      expect(friShift.type, ShiftType.duty);
-      expect(friShift.endDateTime.isAfter(friShift.startDateTime), isTrue);
-
-      final sunShift = cfg.resolveDay(sunday);
-      expect(sunShift.isWorking, isFalse);
-      expect(sunShift.type, ShiftType.leave);
+      // From Fri 10:00 -> Sat (off) -> Sun (leave) -> Mon 07:00
+      final next = alarm.nextFireTime(
+        from: DateTime(fri.year, fri.month, fri.day, 10, 0),
+        schedule: schedule,
+      );
+      expect(next, DateTime(2026, 12, 28, 7, 0));
     });
 
-    test('computes next start alarm skipping non-working days', () {
-      const cfg = WorkScheduleConfig(
-        workingWeekdays: {7, 1, 2, 3, 4},
-        defaultStartMinutes: 480, // 08:00
+    test('AlarmService picks the soonest enabled alarm', () {
+      final list = [
+        const SimpleAlarm(id: '1', hour: 9, minute: 0, label: 'متأخر'),
+        const SimpleAlarm(
+          id: '2',
+          hour: 6,
+          minute: 30,
+          label: 'مبكر',
+          enabled: false,
+        ),
+        const SimpleAlarm(id: '3', hour: 7, minute: 15, label: 'الأقرب'),
+      ];
+      final res = AlarmService.computeNextAlarm(
+        list,
+        from: DateTime(2026, 12, 29, 5, 0),
       );
-      const alarm = WorkAlarmConfig(enabled: true, leadMinutes: 30);
-      // Friday 10:00 -> Saturday is off -> Sunday 07:30
-      final next = AlarmService.computeNextStartAlarm(
-        cfg,
-        alarm,
-        from: DateTime(2026, 12, 25, 10, 0),
-      );
-      expect(next, DateTime(2026, 12, 27, 7, 30));
-
-      final disabledNext = AlarmService.computeNextStartAlarm(
-        cfg,
-        alarm.copyWith(enabled: false),
-        from: DateTime(2026, 12, 25, 10, 0),
-      );
-      expect(disabledNext, isNull);
+      expect(res?.alarm.id, '3');
+      expect(res?.at, DateTime(2026, 12, 29, 7, 15));
     });
   });
 
-  group('MasroofiController', () {
-    test('tracks balance, goals, salary auto-save, and theme toggle', () async {
+  group('Monthly Safe Spend & Onboarding', () {
+    test('does not hardcode Ahmad and completes onboarding cleanly', () async {
       final ctrl = MasroofiController();
       await ctrl.load(seedIfEmpty: false);
 
-      expect(ctrl.isDarkMode, isFalse);
-      await ctrl.toggleDarkMode();
-      expect(ctrl.isDarkMode, isTrue);
+      expect(ctrl.settings.userName, isEmpty);
+      expect(ctrl.hasCompletedOnboarding, isFalse);
 
+      await ctrl.completeOnboarding(
+        userName: 'يعقوب',
+        currency: AppCurrency.iqd,
+        monthlySalaryIqd: 1500000,
+        salaryDay: 1,
+        isDarkMode: true,
+        loadDemoData: false,
+      );
+
+      expect(ctrl.hasCompletedOnboarding, isTrue);
+      expect(ctrl.displayUserName, 'يعقوب');
+      expect(ctrl.isDarkMode, isTrue);
+      expect(ctrl.thisMonthIncome, 1500000);
+    });
+
+    test('safeDailySpend divides by FULL month days, not remaining days',
+        () async {
+      final ctrl = MasroofiController();
+      await ctrl.load(seedIfEmpty: false);
       await ctrl.updateSettings(
         ctrl.settings.copyWith(
-          monthlySalaryIqd: 1000000,
-          autoSavePercent: 20,
+          monthlySalaryIqd: 930000,
+          autoSavePercent: 0,
         ),
       );
-      expect(ctrl.autoSaveTargetThisMonth, 200000);
+      final totalDays = AppDateUtils.daysInMonth(DateTime.now());
+      expect(ctrl.safeDailySpend, closeTo(930000 / totalDays, 0.01));
+    });
 
-      await ctrl.addGoal(title: 'طوارئ', targetIqd: 500000);
-      await ctrl.recordMonthlySalary();
-
-      expect(ctrl.thisMonthIncome, 1000000);
-      expect(ctrl.thisMonthSaved, 200000);
-      expect(ctrl.totalGoalsSaved, 200000);
-      expect(ctrl.availableBalance, 800000);
-
-      await ctrl.addTransaction(
-        title: 'قهوة',
-        amountIqd: 5000,
-        type: TransactionType.expense,
-        category: TransactionCategory.food,
-      );
-      expect(ctrl.availableBalance, 795000);
-
-      final backup = ctrl.exportJsonBackup();
-      expect(backup.contains('طوارئ'), isTrue);
-      expect(backup.contains('قهوة'), isTrue);
+    test('generates smart monthly insights and report summary', () async {
+      final ctrl = MasroofiController();
+      await ctrl.load(seedIfEmpty: true);
+      final now = DateTime.now();
+      final insights = ctrl.generateMonthInsights(now);
+      expect(insights, isNotEmpty);
+      final report = ctrl.generateMonthlyReportText(now);
+      expect(report, contains('تقرير مصروفي'));
     });
   });
 
-  testWidgets('MasroofiApp renders all tabs cleanly in Light & Dark RTL',
+  testWidgets('Onboarding shows intro slides then opens MainShell cleanly',
       (WidgetTester tester) async {
     final ctrl = MasroofiController();
-    await ctrl.load(seedIfEmpty: true);
+    await ctrl.load(seedIfEmpty: false);
 
     await tester.pumpWidget(MasroofiApp(controller: ctrl, showSplash: false));
     await tester.pumpAndSettle();
 
-    // Home screen visible
+    // First-time user sees onboarding walkthrough (no hardcoded "أحمد")
     expect(find.text('مصروفي'), findsWidgets);
+    expect(find.textContaining('أحمد'), findsNothing);
+    expect(find.text('التالي'), findsOneWidget);
+
+    // Skip to setup slide, enter user's own name, start app
+    await tester.tap(find.text('تخطي'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'يعقوب');
+    await tester.tap(find.text('ابدأ استخدام مصروفي'));
+    await tester.pumpAndSettle();
+
+    // Personalized greeting on Home
+    expect(find.text('مرحباً، يعقوب'), findsOneWidget);
     expect(find.text('إجمالي الرصيد المتاح'), findsOneWidget);
 
-    // Navigate to Reports
+    // Reports tab
     await tester.tap(find.text('التقارير'));
     await tester.pumpAndSettle();
-    expect(find.text('التقارير والمصاريف'), findsOneWidget);
+    expect(find.text('التقارير والتحليلات'), findsOneWidget);
+    expect(find.text('تحليلات ذكية لشهرك'), findsOneWidget);
 
-    // Navigate to Savings
-    await tester.tap(find.text('الادخار'));
-    await tester.pumpAndSettle();
-    expect(find.text('الادخار والراتب'), findsOneWidget);
-
-    // Navigate to Work tab & switch sub-tabs
+    // Work -> Simple Alarm Clock tab
     await tester.tap(find.text('دوامي'));
     await tester.pumpAndSettle();
-    expect(find.text('دوامي وملاحظاتي'), findsOneWidget);
-
     await tester.tap(find.text('المنبه'));
     await tester.pumpAndSettle();
-    expect(find.text('وقت التنبيه قبل بداية الدوام'), findsOneWidget);
-
-    await tester.tap(find.text('الصوت'));
-    await tester.pumpAndSettle();
-    expect(find.text('اضغط على الميكروفون لبدء تسجيل ملاحظة'), findsOneWidget);
-
-    // Switch to Obsidian Gold Dark Mode
-    await ctrl.toggleDarkMode();
-    await tester.pumpAndSettle();
-    expect(ctrl.isDarkMode, isTrue);
-
-    await tester.tap(find.text('الرئيسية'));
-    await tester.pumpAndSettle();
-    expect(find.text('جدول العمل'), findsOneWidget);
+    expect(find.text('منبّه جديد'), findsOneWidget);
   });
 }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'controllers/masroofi_controller.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/main_shell.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
 
 Future<void> main() async {
@@ -58,6 +59,23 @@ class _MasroofiAppState extends State<MasroofiApp> {
             ),
           );
 
+          final Widget homeWidget;
+          if (_showingSplash) {
+            homeWidget = SplashScreen(
+              onFinished: () {
+                if (mounted) setState(() => _showingSplash = false);
+              },
+            );
+          } else if (!ctrl.hasCompletedOnboarding) {
+            homeWidget = OnboardingScreen(
+              onCompleted: () {
+                if (mounted) setState(() {});
+              },
+            );
+          } else {
+            homeWidget = const MainShell();
+          }
+
           return MaterialApp(
             title: 'مصروفي',
             debugShowCheckedModeBanner: false,
@@ -77,13 +95,7 @@ class _MasroofiAppState extends State<MasroofiApp> {
                 child: child ?? const SizedBox.shrink(),
               );
             },
-            home: _showingSplash
-                ? SplashScreen(
-                    onFinished: () {
-                      if (mounted) setState(() => _showingSplash = false);
-                    },
-                  )
-                : const MainShell(),
+            home: homeWidget,
           );
         },
       ),

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import '../core/utils/app_date_utils.dart';
-import '../core/utils/currency_formatter.dart';
 
 enum TransactionType {
   expense,
@@ -45,8 +44,7 @@ enum TransactionCategory {
 
   const TransactionCategory(this.label, this.icon, this.color);
 
-  bool get isExpense =>
-      index <= TransactionCategory.otherExpense.index;
+  bool get isExpense => index <= TransactionCategory.otherExpense.index;
 
   static List<TransactionCategory> forType(TransactionType type) {
     switch (type) {
@@ -216,8 +214,7 @@ enum ShiftType {
 
   const ShiftType(this.label, this.icon, this.color);
 
-  bool get isWorking =>
-      this != ShiftType.leave && this != ShiftType.off;
+  bool get isWorking => this != ShiftType.leave && this != ShiftType.off;
 
   static ShiftType fromName(String? name) {
     return ShiftType.values.firstWhere(
@@ -332,8 +329,6 @@ class ResolvedShift {
 }
 
 class WorkScheduleConfig {
-  /// Working days using Dart `DateTime.weekday` (1=Mon .. 7=Sun).
-  /// Iraqi default: Sunday (7), Monday (1), Tuesday (2), Wednesday (3), Thursday (4).
   final Set<int> workingWeekdays;
   final int defaultStartMinutes; // 08:00 = 480
   final int defaultEndMinutes; // 16:00 = 960
@@ -412,17 +407,147 @@ class WorkScheduleConfig {
   }
 }
 
+/// Standard, intuitive alarm clock item with clean optional extras.
+class SimpleAlarm {
+  final String id;
+  final int hour; // 0..23
+  final int minute; // 0..59
+  final String label;
+  final bool enabled;
+  /// Empty set means one-time alarm; otherwise Dart weekdays (1=Mon..7=Sun).
+  final Set<int> repeatWeekdays;
+  final bool soundEnabled;
+  final bool vibrateEnabled;
+  final int snoozeMinutes; // 5, 10, 15
+  /// Optional secondary feature: skip firing on days marked off/leave in schedule.
+  final bool skipDaysOff;
+
+  const SimpleAlarm({
+    required this.id,
+    required this.hour,
+    required this.minute,
+    this.label = 'منبه',
+    this.enabled = true,
+    this.repeatWeekdays = const {},
+    this.soundEnabled = true,
+    this.vibrateEnabled = true,
+    this.snoozeMinutes = 10,
+    this.skipDaysOff = false,
+  });
+
+  String get repeatSummary {
+    if (repeatWeekdays.isEmpty) return 'مرة واحدة';
+    if (repeatWeekdays.length == 7) return 'كل يوم';
+    const workDays = {7, 1, 2, 3, 4};
+    if (repeatWeekdays.length == 5 &&
+        repeatWeekdays.every((d) => workDays.contains(d))) {
+      return 'أيام الدوام (الأحد - الخميس)';
+    }
+    final sorted = AppDateUtils.weekOrder
+        .where((d) => repeatWeekdays.contains(d))
+        .map(AppDateUtils.weekdayFull)
+        .toList();
+    return sorted.join('، ');
+  }
+
+  /// Next firing `DateTime` strictly after `from`, or null if disabled.
+  DateTime? nextFireTime({
+    DateTime? from,
+    WorkScheduleConfig? schedule,
+  }) {
+    if (!enabled) return null;
+    final now = from ?? DateTime.now();
+
+    if (repeatWeekdays.isEmpty) {
+      var candidate = DateTime(now.year, now.month, now.day, hour, minute);
+      if (!candidate.isAfter(now)) {
+        candidate = candidate.add(const Duration(days: 1));
+      }
+      return candidate;
+    }
+
+    for (var i = 0; i < 14; i++) {
+      final d = DateTime(now.year, now.month, now.day + i, hour, minute);
+      if (!d.isAfter(now)) continue;
+      if (!repeatWeekdays.contains(d.weekday)) continue;
+      if (skipDaysOff && schedule != null && !schedule.resolveDay(d).isWorking) {
+        continue;
+      }
+      return d;
+    }
+    return null;
+  }
+
+  SimpleAlarm copyWith({
+    String? id,
+    int? hour,
+    int? minute,
+    String? label,
+    bool? enabled,
+    Set<int>? repeatWeekdays,
+    bool? soundEnabled,
+    bool? vibrateEnabled,
+    int? snoozeMinutes,
+    bool? skipDaysOff,
+  }) {
+    return SimpleAlarm(
+      id: id ?? this.id,
+      hour: hour ?? this.hour,
+      minute: minute ?? this.minute,
+      label: label ?? this.label,
+      enabled: enabled ?? this.enabled,
+      repeatWeekdays: repeatWeekdays ?? this.repeatWeekdays,
+      soundEnabled: soundEnabled ?? this.soundEnabled,
+      vibrateEnabled: vibrateEnabled ?? this.vibrateEnabled,
+      snoozeMinutes: snoozeMinutes ?? this.snoozeMinutes,
+      skipDaysOff: skipDaysOff ?? this.skipDaysOff,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'hour': hour,
+        'minute': minute,
+        'label': label,
+        'enabled': enabled,
+        'repeatWeekdays': repeatWeekdays.toList(),
+        'soundEnabled': soundEnabled,
+        'vibrateEnabled': vibrateEnabled,
+        'snoozeMinutes': snoozeMinutes,
+        'skipDaysOff': skipDaysOff,
+      };
+
+  factory SimpleAlarm.fromJson(Map<String, dynamic> json) {
+    final days = (json['repeatWeekdays'] as List<dynamic>?)
+            ?.map((e) => (e as num).toInt())
+            .toSet() ??
+        const <int>{};
+    return SimpleAlarm(
+      id: json['id'] as String? ?? '',
+      hour: (json['hour'] as num?)?.toInt() ?? 7,
+      minute: (json['minute'] as num?)?.toInt() ?? 0,
+      label: json['label'] as String? ?? 'منبه',
+      enabled: json['enabled'] as bool? ?? true,
+      repeatWeekdays: days,
+      soundEnabled: json['soundEnabled'] as bool? ?? true,
+      vibrateEnabled: json['vibrateEnabled'] as bool? ?? true,
+      snoozeMinutes: (json['snoozeMinutes'] as num?)?.toInt() ?? 10,
+      skipDaysOff: json['skipDaysOff'] as bool? ?? false,
+    );
+  }
+}
+
 class WorkAlarmConfig {
   final bool enabled;
-  final int leadMinutes; // 10, 15, 30, 45, 60
+  final int leadMinutes;
   final bool endShiftEnabled;
   final bool soundEnabled;
   final bool vibrateEnabled;
 
   const WorkAlarmConfig({
-    this.enabled = true,
+    this.enabled = false, // Optional secondary feature in v1.1.0!
     this.leadMinutes = 30,
-    this.endShiftEnabled = true,
+    this.endShiftEnabled = false,
     this.soundEnabled = true,
     this.vibrateEnabled = true,
   });
@@ -453,9 +578,9 @@ class WorkAlarmConfig {
 
   factory WorkAlarmConfig.fromJson(Map<String, dynamic> json) {
     return WorkAlarmConfig(
-      enabled: json['enabled'] as bool? ?? true,
+      enabled: json['enabled'] as bool? ?? false,
       leadMinutes: (json['leadMinutes'] as num?)?.toInt() ?? 30,
-      endShiftEnabled: json['endShiftEnabled'] as bool? ?? true,
+      endShiftEnabled: json['endShiftEnabled'] as bool? ?? false,
       soundEnabled: json['soundEnabled'] as bool? ?? true,
       vibrateEnabled: json['vibrateEnabled'] as bool? ?? true,
     );
@@ -521,8 +646,9 @@ class VoiceNote {
 
 class AppSettings {
   final String userName;
+  final bool hasCompletedOnboarding;
   final bool isDarkMode;
-  final AppCurrency currency;
+  final String currencyCode;
   final double usdToIqdRate;
   final double monthlySalaryIqd;
   final int salaryDay;
@@ -531,11 +657,12 @@ class AppSettings {
   final WorkAlarmConfig alarmConfig;
 
   const AppSettings({
-    this.userName = 'أحمد',
-    this.isDarkMode = false, // Default #1 Calm White & Gold!
-    this.currency = AppCurrency.iqd,
+    this.userName = '',
+    this.hasCompletedOnboarding = false,
+    this.isDarkMode = false,
+    this.currencyCode = 'IQD',
     this.usdToIqdRate = 1500.0,
-    this.monthlySalaryIqd = 1250000.0,
+    this.monthlySalaryIqd = 0.0,
     this.salaryDay = 1,
     this.autoSavePercent = 20.0,
     this.scheduleConfig = const WorkScheduleConfig(),
@@ -544,8 +671,9 @@ class AppSettings {
 
   AppSettings copyWith({
     String? userName,
+    bool? hasCompletedOnboarding,
     bool? isDarkMode,
-    AppCurrency? currency,
+    String? currencyCode,
     double? usdToIqdRate,
     double? monthlySalaryIqd,
     int? salaryDay,
@@ -555,8 +683,10 @@ class AppSettings {
   }) {
     return AppSettings(
       userName: userName ?? this.userName,
+      hasCompletedOnboarding:
+          hasCompletedOnboarding ?? this.hasCompletedOnboarding,
       isDarkMode: isDarkMode ?? this.isDarkMode,
-      currency: currency ?? this.currency,
+      currencyCode: currencyCode ?? this.currencyCode,
       usdToIqdRate: usdToIqdRate ?? this.usdToIqdRate,
       monthlySalaryIqd: monthlySalaryIqd ?? this.monthlySalaryIqd,
       salaryDay: salaryDay ?? this.salaryDay,
@@ -568,8 +698,9 @@ class AppSettings {
 
   Map<String, dynamic> toJson() => {
         'userName': userName,
+        'hasCompletedOnboarding': hasCompletedOnboarding,
         'isDarkMode': isDarkMode,
-        'currency': currency.code,
+        'currency': currencyCode,
         'usdToIqdRate': usdToIqdRate,
         'monthlySalaryIqd': monthlySalaryIqd,
         'salaryDay': salaryDay,
@@ -579,13 +710,15 @@ class AppSettings {
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
+    final loadedName = json['userName'] as String? ?? '';
     return AppSettings(
-      userName: json['userName'] as String? ?? 'أحمد',
+      userName: loadedName,
+      hasCompletedOnboarding:
+          json['hasCompletedOnboarding'] as bool? ?? false,
       isDarkMode: json['isDarkMode'] as bool? ?? false,
-      currency: AppCurrency.fromCode(json['currency'] as String?),
+      currencyCode: json['currency'] as String? ?? 'IQD',
       usdToIqdRate: (json['usdToIqdRate'] as num?)?.toDouble() ?? 1500.0,
-      monthlySalaryIqd:
-          (json['monthlySalaryIqd'] as num?)?.toDouble() ?? 1250000.0,
+      monthlySalaryIqd: (json['monthlySalaryIqd'] as num?)?.toDouble() ?? 0.0,
       salaryDay: (json['salaryDay'] as num?)?.toInt() ?? 1,
       autoSavePercent: (json['autoSavePercent'] as num?)?.toDouble() ?? 20.0,
       scheduleConfig: json['scheduleConfig'] is Map<String, dynamic>

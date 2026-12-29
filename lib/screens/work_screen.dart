@@ -56,7 +56,7 @@ class _WorkScreenState extends State<WorkScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'دوامي وملاحظاتي',
+                              'دوامي ومنبهي',
                               style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w700,
@@ -64,7 +64,7 @@ class _WorkScreenState extends State<WorkScreen> {
                               ),
                             ),
                             Text(
-                              'جدول العمل، المنبه التلقائي، والتسجيل الصوتي',
+                              'جدول العمل، المنبّه الاعتيادي، والملاحظات الصوتية',
                               style:
                                   TextStyle(fontSize: 12.5, color: c.textMuted),
                             ),
@@ -124,7 +124,7 @@ class _WorkScreenState extends State<WorkScreen> {
               child: _subTab == 0
                   ? const _ScheduleSubTab()
                   : _subTab == 1
-                      ? const _AlarmSubTab()
+                      ? const _SimpleAlarmSubTab()
                       : const _VoiceNotesSubTab(),
             ),
           ],
@@ -164,11 +164,7 @@ class _SubTabBtn extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                size: 16,
-                color: selected ? c.gold : c.textMuted,
-              ),
+              Icon(icon, size: 16, color: selected ? c.gold : c.textMuted),
               const SizedBox(width: 5),
               Text(
                 label,
@@ -375,7 +371,7 @@ class _ScheduleSubTabState extends State<_ScheduleSubTab> {
                             if (ctx.mounted) Navigator.pop(ctx);
                           },
                           child: const Text(
-                            'حفظ وتحديث المنبه',
+                            'حفظ التعديل',
                             style: TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -397,8 +393,7 @@ class _ScheduleSubTabState extends State<_ScheduleSubTab> {
     final ctrl = context.watch<MasroofiController>();
     final cfg = ctrl.settings.scheduleConfig;
     final todayShift = ctrl.todayShift;
-    final daysInMonth =
-        DateTime(_visibleMonth.year, _visibleMonth.month + 1, 0).day;
+    final daysInMonth = AppDateUtils.daysInMonth(_visibleMonth);
     final firstDay = DateTime(_visibleMonth.year, _visibleMonth.month, 1);
     final startOffset = AppDateUtils.weekOrder.indexOf(firstDay.weekday);
     final todayKey = AppDateUtils.dateKey(DateTime.now());
@@ -406,7 +401,6 @@ class _ScheduleSubTabState extends State<_ScheduleSubTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 6, 18, 118),
       children: [
-        // Today's shift highlight card
         LuxuryCard(
           goldBorder: true,
           heroGlow: true,
@@ -454,8 +448,6 @@ class _ScheduleSubTabState extends State<_ScheduleSubTab> {
           ),
         ),
         const SizedBox(height: 14),
-
-        // Fixed weekly schedule card
         LuxuryCard(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -484,9 +476,7 @@ class _ScheduleSubTabState extends State<_ScheduleSubTab> {
                       decoration: BoxDecoration(
                         color: active ? c.gold : c.surfaceSubtle,
                         borderRadius: BorderRadius.circular(11),
-                        border: Border.all(
-                          color: active ? c.gold : c.border,
-                        ),
+                        border: Border.all(color: active ? c.gold : c.border),
                       ),
                       child: Text(
                         AppDateUtils.weekdayShort(wd),
@@ -534,8 +524,6 @@ class _ScheduleSubTabState extends State<_ScheduleSubTab> {
           ),
         ),
         const SizedBox(height: 14),
-
-        // Interactive monthly calendar with per-day override markers
         LuxuryCard(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -675,21 +663,405 @@ class _ScheduleSubTabState extends State<_ScheduleSubTab> {
 }
 
 // ============================================================================
-// 2. WORK ALARM SUB-TAB
+// 2. SIMPLE STANDARD ALARM CLOCK SUB-TAB (with optional secondary extras)
 // ============================================================================
-class _AlarmSubTab extends StatelessWidget {
-  const _AlarmSubTab();
+class _SimpleAlarmSubTab extends StatefulWidget {
+  const _SimpleAlarmSubTab();
+
+  @override
+  State<_SimpleAlarmSubTab> createState() => _SimpleAlarmSubTabState();
+}
+
+class _SimpleAlarmSubTabState extends State<_SimpleAlarmSubTab> {
+  bool _showExtras = false;
+
+  Future<void> _openAlarmEditor(
+    BuildContext context, {
+    SimpleAlarm? existing,
+    int? initialHour,
+    int? initialMinute,
+    String? initialLabel,
+  }) async {
+    final ctrl = context.read<MasroofiController>();
+    var hour = existing?.hour ?? initialHour ?? 7;
+    var minute = existing?.minute ?? initialMinute ?? 0;
+    final labelCtrl = TextEditingController(
+      text: existing?.label ?? initialLabel ?? 'منبه',
+    );
+    var days = Set<int>.from(existing?.repeatWeekdays ?? const <int>{});
+    var sound = existing?.soundEnabled ?? true;
+    var vibrate = existing?.vibrateEnabled ?? true;
+    var snooze = existing?.snoozeMinutes ?? 10;
+    var skipDaysOff = existing?.skipDaysOff ?? false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final c = ctx.mc;
+          final parts = AppDateUtils.formatTime12hParts(hour, minute);
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              24 + MediaQuery.of(ctx).viewInsets.bottom,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 44,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: c.border,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    existing == null ? 'إضافة منبّه جديد' : 'تعديل المنبّه',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Big clickable standard clock time display
+                  GestureDetector(
+                    onTap: () async {
+                      final picked = await showTimePicker(
+                        context: ctx,
+                        initialTime: TimeOfDay(hour: hour, minute: minute),
+                      );
+                      if (picked != null) {
+                        setSheetState(() {
+                          hour = picked.hour;
+                          minute = picked.minute;
+                        });
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      decoration: BoxDecoration(
+                        color: c.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: c.borderGold),
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                parts.time,
+                                style: TextStyle(
+                                  fontSize: 44,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.textPrimary,
+                                  letterSpacing: 1.5,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                parts.period,
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.gold,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            'اضغط لتغيير الوقت',
+                            style: TextStyle(fontSize: 12, color: c.textMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  TextField(
+                    controller: labelCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'اسم المنبّه',
+                      hintText: 'مثال: الاستيقاظ، دوام الصبح، تذكير...',
+                      prefixIcon: Icon(Icons.label_outline_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Simple Repeat Days picker
+                  Row(
+                    children: [
+                      Text(
+                        'التكرار',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.textPrimary,
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton(
+                        onPressed: () => setSheetState(
+                          () => days = {7, 1, 2, 3, 4},
+                        ),
+                        child: Text(
+                          'أيام الدوام',
+                          style: TextStyle(fontSize: 12, color: c.gold),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setSheetState(
+                          () => days = {1, 2, 3, 4, 5, 6, 7},
+                        ),
+                        child: Text(
+                          'يومياً',
+                          style: TextStyle(fontSize: 12, color: c.gold),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => setSheetState(() => days = {}),
+                        child: Text(
+                          'مرة واحدة',
+                          style: TextStyle(fontSize: 12, color: c.textMuted),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: AppDateUtils.weekOrder.map((wd) {
+                      final active = days.contains(wd);
+                      return GestureDetector(
+                        onTap: () {
+                          setSheetState(() {
+                            if (active) {
+                              days.remove(wd);
+                            } else {
+                              days.add(wd);
+                            }
+                          });
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 140),
+                          width: 38,
+                          height: 38,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: active ? c.gold : c.surfaceSubtle,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: active ? c.gold : c.border,
+                            ),
+                          ),
+                          child: Text(
+                            AppDateUtils.weekdayShort(wd),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: active
+                                  ? (c.isDark
+                                      ? const Color(0xFF1A160B)
+                                      : Colors.white)
+                                  : c.textMuted,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+
+                  const SizedBox(height: 12),
+                  // Secondary options tucked cleanly inside ExpansionTile
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    childrenPadding: const EdgeInsets.only(bottom: 8),
+                    title: Text(
+                      'خيارات ثانوية (الغفوة، الصوت، العطل)',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('الصوت'),
+                        value: sound,
+                        onChanged: (v) => setSheetState(() => sound = v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('الاهتزاز'),
+                        value: vibrate,
+                        onChanged: (v) => setSheetState(() => vibrate = v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('تخطي أيام الإجازة والعطلة'),
+                        subtitle: const Text(
+                          'يأخذ بعين الاعتبار الأيام المحددة كإجازة بجدول الدوام',
+                          style: TextStyle(fontSize: 11.5),
+                        ),
+                        value: skipDaysOff,
+                        onChanged: (v) =>
+                            setSheetState(() => skipDaysOff = v),
+                      ),
+                      Row(
+                        children: [
+                          const Text('مدة الغفوة:'),
+                          const SizedBox(width: 10),
+                          ...const [5, 10, 15].map(
+                            (m) => Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: ChoiceChip(
+                                selected: snooze == m,
+                                showCheckmark: false,
+                                label: Text('$m د'),
+                                onSelected: (_) =>
+                                    setSheetState(() => snooze = m),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      if (existing != null) ...[
+                        IconButton.outlined(
+                          tooltip: 'حذف المنبه',
+                          onPressed: () async {
+                            await ctrl.deleteAlarm(existing.id);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          style: IconButton.styleFrom(
+                            foregroundColor: c.expense,
+                            side: BorderSide(color: c.expense.withValues(alpha: 0.4)),
+                            padding: const EdgeInsets.all(14),
+                          ),
+                          icon: const Icon(Icons.delete_outline_rounded),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: c.gold,
+                            foregroundColor: c.isDark
+                                ? const Color(0xFF1A160B)
+                                : Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () async {
+                            if (existing == null) {
+                              await ctrl.addAlarm(
+                                hour: hour,
+                                minute: minute,
+                                label: labelCtrl.text,
+                                repeatWeekdays: days,
+                                soundEnabled: sound,
+                                vibrateEnabled: vibrate,
+                                snoozeMinutes: snooze,
+                                skipDaysOff: skipDaysOff,
+                              );
+                            } else {
+                              await ctrl.updateAlarm(
+                                existing.copyWith(
+                                  hour: hour,
+                                  minute: minute,
+                                  label: labelCtrl.text.trim().isEmpty
+                                      ? 'منبه'
+                                      : labelCtrl.text.trim(),
+                                  repeatWeekdays: days,
+                                  soundEnabled: sound,
+                                  vibrateEnabled: vibrate,
+                                  snoozeMinutes: snooze,
+                                  skipDaysOff: skipDaysOff,
+                                ),
+                              );
+                            }
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          child: Text(
+                            existing == null ? 'حفظ المنبّه' : 'تحديث المنبّه',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.mc;
     final ctrl = context.watch<MasroofiController>();
-    final alarm = ctrl.settings.alarmConfig;
-    final nextAlarm = ctrl.nextAlarmAt;
+    final alarms = ctrl.alarms;
+    final nextAlarm = ctrl.nextAlarm;
+    final shiftReminder = ctrl.settings.alarmConfig;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 6, 18, 118),
       children: [
+        // Permission warning banner if Android notifications are blocked
+        if (!ctrl.notificationsEnabled) ...[
+          LuxuryCard(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Icon(Icons.notifications_off_rounded, color: c.expense),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'صلاحية الإشعارات متوقفة — فعّلها حتى يرن المنبه.',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => ctrl.requestAlarmPermissions(),
+                  child: const Text('تفعيل'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        // Simple Next Alarm Summary + Big Add Button
         LuxuryCard(
           goldBorder: true,
           heroGlow: true,
@@ -697,154 +1069,305 @@ class _AlarmSubTab extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 52,
-                height: 52,
+                width: 48,
+                height: 48,
                 decoration: BoxDecoration(
-                  color: alarm.enabled ? c.goldSoft : c.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(16),
+                  color: nextAlarm != null ? c.goldSoft : c.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(
-                  alarm.enabled
+                  nextAlarm != null
                       ? Icons.alarm_on_rounded
-                      : Icons.alarm_off_rounded,
-                  color: alarm.enabled ? c.gold : c.textMuted,
-                  size: 28,
+                      : Icons.alarm_rounded,
+                  color: nextAlarm != null ? c.gold : c.textMuted,
+                  size: 26,
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      alarm.enabled
-                          ? 'منبه الدوام مفعّل'
-                          : 'منبه الدوام متوقف',
+                      nextAlarm == null
+                          ? 'لا يوجد منبّه مفعّل حالياً'
+                          : 'المنبّه القادم: ${AppDateUtils.formatTime12h(nextAlarm.alarm.hour, nextAlarm.alarm.minute)}',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: c.textPrimary,
                       ),
                     ),
                     Text(
                       nextAlarm == null
-                          ? 'فعّل المنبه لتذكيرك قبل بداية شفتك تلقائياً'
-                          : 'القادم: ${AppDateUtils.relativeDayLabel(nextAlarm)} الساعة ${AppDateUtils.formatMinutesOfDay(nextAlarm.hour * 60 + nextAlarm.minute)}',
+                          ? 'اضغط «منبّه جديد» لإضافة وقت بكل سهولة'
+                          : '${nextAlarm.alarm.label} • ${AppDateUtils.formatCountdown(nextAlarm.at.difference(DateTime.now()))}',
                       style: TextStyle(fontSize: 12, color: c.textMuted),
                     ),
                   ],
                 ),
               ),
-              Switch(
-                value: alarm.enabled,
-                onChanged: (v) =>
-                    ctrl.updateAlarmConfig(alarm.copyWith(enabled: v)),
-              ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        LuxuryCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'وقت التنبيه قبل بداية الدوام',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: c.textPrimary,
+        const SizedBox(height: 12),
+
+        // Primary Add button + quick presets
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () => _openAlarmEditor(context),
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.gold,
+                  foregroundColor:
+                      c.isDark ? const Color(0xFF1A160B) : Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                icon: const Icon(Icons.add_alarm_rounded),
+                label: const Text(
+                  'منبّه جديد',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
                 ),
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: const [10, 15, 30, 45, 60].map((m) {
-                  final selected = alarm.leadMinutes == m;
-                  return ChoiceChip(
-                    selected: selected,
-                    showCheckmark: false,
-                    label: Text(
-                      '$m دقيقة',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: selected
-                            ? (c.isDark
-                                ? const Color(0xFF1A160B)
-                                : Colors.white)
-                            : c.textPrimary,
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final ok = await ctrl.testAlarmNow();
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        ok
+                            ? 'تم إرسال إشعار اختبار للمنبّه بنجاح!'
+                            : 'تأكد من تفعيل صلاحية الإشعارات في إعدادات الجهاز.',
                       ),
                     ),
-                    selectedColor: c.gold,
-                    backgroundColor: c.surfaceSubtle,
-                    side: BorderSide(color: selected ? c.gold : c.border),
-                    onSelected: (_) => ctrl.updateAlarmConfig(
-                      alarm.copyWith(leadMinutes: m),
-                    ),
                   );
-                }).toList(),
-              ),
-              const SizedBox(height: 14),
-              Divider(color: c.border),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('تنبيه عند نهاية الدوام'),
-                subtitle: const Text('يذكرك بتسجيل مصاريف اليوم'),
-                value: alarm.endShiftEnabled,
-                onChanged: (v) => ctrl.updateAlarmConfig(
-                  alarm.copyWith(endShiftEnabled: v),
+                }
+              },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: c.gold,
+                side: BorderSide(color: c.borderGold),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('صوت المنبه'),
-                value: alarm.soundEnabled,
-                onChanged: (v) => ctrl.updateAlarmConfig(
-                  alarm.copyWith(soundEnabled: v),
-                ),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('اهتزاز'),
-                value: alarm.vibrateEnabled,
-                onChanged: (v) => ctrl.updateAlarmConfig(
-                  alarm.copyWith(vibrateEnabled: v),
-                ),
-              ),
-            ],
-          ),
+              icon: const Icon(Icons.notifications_active_outlined, size: 19),
+              label: const Text('تجربة'),
+            ),
+          ],
         ),
-        const SizedBox(height: 14),
-        FilledButton.icon(
-          onPressed: () async {
-            final ok = await ctrl.testAlarmNow();
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    ok
-                        ? 'تم إرسال إشعار تجريبي للمنبه!'
-                        : 'تعذر عرض الإشعار — تأكد من تفعيل صلاحية الإشعارات.',
+
+        const SizedBox(height: 10),
+        // Quick 1-tap preset times
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: const [
+              (h: 6, m: 30, t: '06:30 ص'),
+              (h: 7, m: 0, t: '07:00 ص'),
+              (h: 7, m: 30, t: '07:30 ص'),
+              (h: 8, m: 0, t: '08:00 ص'),
+              (h: 16, m: 0, t: '04:00 م'),
+            ].map((p) {
+              return Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: ActionChip(
+                  avatar: Icon(Icons.add_rounded, size: 15, color: c.gold),
+                  label: Text(
+                    p.t,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  backgroundColor: c.surface,
+                  side: BorderSide(color: c.border),
+                  onPressed: () => _openAlarmEditor(
+                    context,
+                    initialHour: p.h,
+                    initialMinute: p.m,
+                    initialLabel: p.h < 12 ? 'منبّه الصباح' : 'نهاية الدوام',
                   ),
                 ),
               );
-            }
-          },
-          style: FilledButton.styleFrom(
-            backgroundColor: c.gold,
-            foregroundColor: c.isDark ? const Color(0xFF1A160B) : Colors.white,
-            padding: const EdgeInsets.symmetric(vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
+            }).toList(),
           ),
-          icon: const Icon(Icons.notifications_active_rounded),
-          label: const Text(
-            'تجربة إشعار المنبه الآن',
-            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+        ),
+
+        const SizedBox(height: 16),
+
+        // Alarm List
+        if (alarms.isEmpty)
+          EmptyStateCard(
+            icon: Icons.alarm_add_rounded,
+            title: 'ماكو منبّهات بعد',
+            subtitle:
+                'أضف منبّهك بوقت محدد (مثلاً 07:00 ص) وفعّله أو وقّفه بضغطة وحدة.',
+            actionLabel: 'إضافة أول منبّه',
+            onAction: () => _openAlarmEditor(context),
+          )
+        else
+          ...alarms.map((alarm) {
+            final parts =
+                AppDateUtils.formatTime12hParts(alarm.hour, alarm.minute);
+            final next = alarm.nextFireTime(
+              schedule: ctrl.settings.scheduleConfig,
+            );
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: LuxuryCard(
+                goldBorder: alarm.enabled,
+                onTap: () => _openAlarmEditor(context, existing: alarm),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                parts.time,
+                                style: TextStyle(
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w700,
+                                  color: alarm.enabled
+                                      ? c.textPrimary
+                                      : c.textMuted,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                parts.period,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: alarm.enabled ? c.gold : c.textMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            '${alarm.label} • ${alarm.repeatSummary}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: alarm.enabled
+                                  ? c.textSecondary
+                                  : c.textMuted,
+                            ),
+                          ),
+                          if (next != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                AppDateUtils.formatCountdown(
+                                  next.difference(DateTime.now()),
+                                ),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: c.gold,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Switch(
+                      value: alarm.enabled,
+                      onChanged: (v) => ctrl.toggleAlarm(alarm.id, v),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+
+        const SizedBox(height: 12),
+
+        // Optional secondary feature: automatic shift reminder (collapsed by default)
+        LuxuryCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: Column(
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.auto_awesome_rounded, color: c.gold),
+                title: Text(
+                  'ميزة ثانوية: تذكير تلقائي قبل الشفت',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.textPrimary,
+                  ),
+                ),
+                subtitle: Text(
+                  shiftReminder.enabled
+                      ? 'مفعّل — قبل الشفت بـ ${shiftReminder.leadMinutes} دقيقة'
+                      : 'اختياري • يربط التنبيه تلقائياً بجدول الدوام',
+                  style: TextStyle(fontSize: 11.5, color: c.textMuted),
+                ),
+                trailing: Icon(
+                  _showExtras
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  color: c.textMuted,
+                ),
+                onTap: () => setState(() => _showExtras = !_showExtras),
+              ),
+              if (_showExtras) ...[
+                Divider(color: c.border),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('تفعيل تذكير الشفت التلقائي'),
+                  value: shiftReminder.enabled,
+                  onChanged: (v) => ctrl.updateAlarmConfig(
+                    shiftReminder.copyWith(enabled: v),
+                  ),
+                ),
+                if (shiftReminder.enabled) ...[
+                  Wrap(
+                    spacing: 8,
+                    children: const [15, 30, 60].map((m) {
+                      return ChoiceChip(
+                        selected: shiftReminder.leadMinutes == m,
+                        showCheckmark: false,
+                        label: Text('قبل $m د'),
+                        onSelected: (_) => ctrl.updateAlarmConfig(
+                          shiftReminder.copyWith(leadMinutes: m),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('تذكير عند نهاية الدوام'),
+                    value: shiftReminder.endShiftEnabled,
+                    onChanged: (v) => ctrl.updateAlarmConfig(
+                      shiftReminder.copyWith(endShiftEnabled: v),
+                    ),
+                  ),
+                ],
+              ],
+            ],
           ),
         ),
       ],

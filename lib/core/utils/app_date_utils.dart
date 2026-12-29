@@ -99,6 +99,43 @@ class AppDateUtils {
     return '$h:$m';
   }
 
+  /// Returns 12-hour alarm display pieces, e.g. `('07:30', 'ص')`.
+  static ({String time, String period}) formatTime12hParts(
+    int hour,
+    int minute,
+  ) {
+    final safeH = ((hour % 24) + 24) % 24;
+    final safeM = ((minute % 60) + 60) % 60;
+    final isAm = safeH < 12;
+    final h12 = safeH % 12 == 0 ? 12 : safeH % 12;
+    final timeStr =
+        '${h12.toString().padLeft(2, '0')}:${safeM.toString().padLeft(2, '0')}';
+    return (time: timeStr, period: isAm ? 'ص' : 'م');
+  }
+
+  static String formatTime12h(int hour, int minute) {
+    final p = formatTime12hParts(hour, minute);
+    return '${p.time} ${p.period}';
+  }
+
+  static String formatCountdown(Duration diff) {
+    if (diff.isNegative) return 'الآن';
+    final totalMinutes = diff.inMinutes;
+    if (totalMinutes < 1) return 'أقل من دقيقة';
+    final days = totalMinutes ~/ 1440;
+    final hours = (totalMinutes % 1440) ~/ 60;
+    final mins = totalMinutes % 60;
+    if (days > 0) {
+      if (hours == 0) return 'بعد $days يوم';
+      return 'بعد $days يوم و $hours س';
+    }
+    if (hours > 0) {
+      if (mins == 0) return 'بعد $hours ساعة';
+      return 'بعد $hours س و $mins د';
+    }
+    return 'بعد $mins دقيقة';
+  }
+
   static String formatDurationClock(int seconds) {
     final safe = seconds < 0 ? 0 : seconds;
     final m = (safe ~/ 60).toString().padLeft(2, '0');
@@ -115,8 +152,26 @@ class AppDateUtils {
     return '$h س $m د';
   }
 
+  static int daysInMonth(DateTime d) => DateTime(d.year, d.month + 1, 0).day;
+
   static int daysRemainingInMonth(DateTime now) {
-    final lastDay = DateTime(now.year, now.month + 1, 0).day;
+    final lastDay = daysInMonth(now);
     return (lastDay - now.day + 1).clamp(1, 31);
+  }
+
+  /// Calculates remaining days (inclusive of today) until next payday.
+  static int daysUntilNextPayday(DateTime now, int salaryDay) {
+    final safeDay = salaryDay.clamp(1, 28);
+    final today = dateOnly(now);
+    DateTime nextPayday;
+    if (today.day < safeDay) {
+      nextPayday = DateTime(today.year, today.month, safeDay);
+    } else if (today.day == safeDay) {
+      nextPayday = DateTime(today.year, today.month + 1, safeDay);
+    } else {
+      nextPayday = DateTime(today.year, today.month + 1, safeDay);
+    }
+    final diff = nextPayday.difference(today).inDays;
+    return diff.clamp(1, 31);
   }
 }

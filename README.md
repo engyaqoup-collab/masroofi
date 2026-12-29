@@ -16,10 +16,9 @@
 - **نسخ احتياطي:** تصدير كل البيانات بصيغة `JSON`.
 
 ## تحميل ملف APK مباشرة
-اضغط على الرابط التالي لتحميل وتثبيت التطبيق مباشرة على أندرويد:
-- **[تحميل Masroofi-v1.0.0.apk (57.8 MB)](https://github.com/engyaqoup-collab/masroofi/raw/apk/Masroofi-v1.0.0.apk)**
-- صفحة الإصدار: [Releases v1.0.0](https://github.com/engyaqoup-collab/masroofi/releases/tag/v1.0.0)
-- `SHA-256`: `b59d7d5e56c0aafa3df4567b8b46d493ef6a9c3d9b5354b528279c6a118b0833`
+اضغط على الرابط التالي لتحميل وتثبيت آخر نسخة مباشرة على أندرويد:
+- **[تحميل Masroofi-v1.1.0.apk (58.6 MB)](https://github.com/engyaqoup-collab/masroofi/raw/apk/Masroofi-v1.1.0.apk)**
+- صفحة الإصدار: [Releases v1.1.0](https://github.com/engyaqoup-collab/masroofi/releases/tag/v1.1.0)
 
 ## التشغيل والتطوير محلياً
 ```bash

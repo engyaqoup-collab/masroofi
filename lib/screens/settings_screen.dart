@@ -24,7 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         content: TextField(
           controller: tc,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'اسمك'),
+          decoration: const InputDecoration(labelText: 'اسمك الشخصي'),
         ),
         actions: [
           TextButton(
@@ -109,6 +109,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _editSalaryDay(BuildContext context) async {
+    final ctrl = context.read<MasroofiController>();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: const Text('يوم استلام الراتب'),
+        children: const [1, 5, 10, 15, 20, 25, 28].map((d) {
+          return SimpleDialogOption(
+            onPressed: () async {
+              await ctrl.updateSettings(ctrl.settings.copyWith(salaryDay: d));
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: Text(
+              'يوم $d من كل شهر',
+              style: TextStyle(
+                fontWeight: ctrl.settings.salaryDay == d
+                    ? FontWeight.w700
+                    : FontWeight.w500,
+                color: ctrl.settings.salaryDay == d
+                    ? ctx.mc.gold
+                    : ctx.mc.textPrimary,
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Future<void> _editExchangeRate(BuildContext context) async {
     final ctrl = context.read<MasroofiController>();
     final tc = TextEditingController(
@@ -162,13 +191,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     return Scaffold(
       backgroundColor: c.background,
-      appBar: AppBar(
-        title: const Text('الإعدادات والمظهر'),
-      ),
+      appBar: AppBar(title: const Text('الإعدادات والمظهر')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 36),
         children: [
-          // Brand header card
           LuxuryCard(
             goldBorder: true,
             padding: const EdgeInsets.all(16),
@@ -193,7 +219,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: TextStyle(fontSize: 12.5, color: c.textMuted),
                       ),
                       Text(
-                        'الإصدار 1.0.0',
+                        'الإصدار 1.1.0',
                         style: TextStyle(fontSize: 11, color: c.textMuted),
                       ),
                     ],
@@ -240,7 +266,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           const SizedBox(height: 16),
-          const SectionHeader(title: 'الحساب والعملة'),
+          const SectionHeader(title: 'الحساب الشخصي والعملة'),
           const SizedBox(height: 8),
           LuxuryCard(
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -248,9 +274,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 ListTile(
                   leading: Icon(Icons.person_outline_rounded, color: c.gold),
-                  title: const Text('الاسم'),
+                  title: const Text('الاسم الشخصي'),
                   trailing: Text(
-                    s.userName,
+                    ctrl.displayUserName,
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       color: c.textPrimary,
@@ -270,6 +296,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                   onTap: () => _editSalary(context),
+                ),
+                Divider(color: c.border),
+                ListTile(
+                  leading: Icon(Icons.event_rounded, color: c.gold),
+                  title: const Text('يوم استلام الراتب'),
+                  trailing: Text(
+                    'يوم ${s.salaryDay}',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  onTap: () => _editSalaryDay(context),
                 ),
                 Divider(color: c.border),
                 ListTile(
@@ -303,7 +342,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         children: AppCurrency.values.map((cur) {
-                          final active = s.currency == cur;
+                          final active = ctrl.currency == cur;
                           return ChoiceChip(
                             selected: active,
                             showCheckmark: false,
@@ -323,8 +362,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             backgroundColor: c.surfaceSubtle,
                             side:
                                 BorderSide(color: active ? c.gold : c.border),
-                            onSelected: (_) =>
-                                ctrl.updateSettings(s.copyWith(currency: cur)),
+                            onSelected: (_) => ctrl.updateSettings(
+                              s.copyWith(currencyCode: cur.code),
+                            ),
                           );
                         }).toList(),
                       ),
@@ -336,12 +376,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           const SizedBox(height: 16),
-          const SectionHeader(title: 'النسخ الاحتياطي والبيانات'),
+          const SectionHeader(title: 'المساعدة والبيانات'),
           const SizedBox(height: 8),
           LuxuryCard(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               children: [
+                ListTile(
+                  leading: Icon(Icons.menu_book_rounded, color: c.gold),
+                  title: const Text('إعادة عرض الجولة التعريفية'),
+                  subtitle: const Text('تعرّف على مزايا مصروفي من جديد'),
+                  onTap: () async {
+                    await ctrl.replayOnboarding();
+                    if (context.mounted) Navigator.pop(context);
+                  },
+                ),
+                Divider(color: c.border),
                 ListTile(
                   leading: Icon(Icons.ios_share_rounded, color: c.gold),
                   title: const Text('تصدير نسخة احتياطية (JSON)'),
@@ -359,7 +409,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Divider(color: c.border),
                 ListTile(
                   leading: Icon(Icons.restore_rounded, color: c.duty),
-                  title: const Text('استعادة بيانات تجريبية'),
+                  title: const Text('إضافة أمثلة توضيحية'),
                   onTap: () async {
                     await ctrl.resetWithDemoData();
                     if (context.mounted) {
@@ -374,18 +424,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Divider(color: c.border),
                 ListTile(
                   leading:
-                      Icon(Icons.delete_forever_rounded, color: c.expense),
+                      Icon(Icons.switch_account_rounded, color: c.expense),
                   title: Text(
-                    'مسح كل العمليات والأهداف',
+                    'البدء كمستخدم جديد (تصفير الحساب)',
                     style: TextStyle(color: c.expense),
                   ),
+                  subtitle: const Text('يمسح البيانات ويعيدك لشاشة تسجيل الاسم'),
                   onTap: () async {
                     final ok = await showDialog<bool>(
                       context: context,
                       builder: (ctx) => AlertDialog(
-                        title: const Text('تأكيد المسح'),
+                        title: const Text('تصفير الحساب والبدء من جديد'),
                         content: const Text(
-                          'هل أنت متأكد من مسح جميع العمليات المالية وأهداف الادخار؟',
+                          'سيتم مسح جميع العمليات والأهداف والمنبهات والعودة إلى شاشة التعريف وتسجيل الاسم. هل أنت متأكد؟',
                         ),
                         actions: [
                           TextButton(
@@ -398,13 +449,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               foregroundColor: Colors.white,
                             ),
                             onPressed: () => Navigator.pop(ctx, true),
-                            child: const Text('مسح'),
+                            child: const Text('تصفير والبدء من جديد'),
                           ),
                         ],
                       ),
                     );
                     if (ok == true) {
-                      await ctrl.clearFinancialData();
+                      await ctrl.resetAccountToFreshStart();
+                      if (context.mounted) Navigator.pop(context);
                     }
                   },
                 ),
